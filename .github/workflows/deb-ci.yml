@@ -274,7 +274,10 @@ jobs:
           done
 
           apt-get remove -y netkvm-clientd netkvm-hostd netkvm-gui
-          apt-get purge -y netkvm-clientd netkvm-hostd netkvm-gui
+          # netkvm-gui has no conffiles/postrm so `remove` purges it completely;
+          # purge the two daemon packages to exercise their postrm cleanup as well.
+          apt-get purge -y netkvm-clientd netkvm-hostd
+          test ! -d /etc/netkvm
 
       - name: Upload .deb artifacts
         uses: actions/upload-artifact@v4
