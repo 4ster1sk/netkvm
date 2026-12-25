@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=netkvm
+GenericName=Software KVM Switch
+Comment=Control multiple computers over LAN with one keyboard and mouse
+Exec=/usr/bin/netkvm-gui
+Terminal=false
+Categories=Utility;Network;System;
+Keywords=kvm;keyboard;mouse;input;lan;
+StartupNotify=true

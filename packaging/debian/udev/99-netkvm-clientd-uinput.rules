@@ -1,0 +1,4 @@
+# netkvm-clientd udev rule.
+# Allow members of the `netkvm` group (non-root service user) to create and
+# write virtual uinput devices without needing root privileges.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="netkvm", MODE="0660", OPTIONS+="static_node=uinput"

@@ -1,0 +1,5 @@
+# netkvm-hostd udev rules.
+# Allow members of the `netkvm` group to create virtual uinput devices and
+# members of the `input` group (SupplementaryGroups=input) to capture physical input.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="netkvm", MODE="0660", OPTIONS+="static_node=uinput"
+SUBSYSTEM=="input", KERNEL=="event*", GROUP="input", MODE="0660"

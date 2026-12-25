@@ -1,0 +1,306 @@
+name: Debian Package CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Format, Clippy & Test (Debian 12)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      CARGO_TERM_COLOR: always
+    steps:
+      - name: Install system dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            ca-certificates \
+            curl \
+            git \
+            zstd \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev \
+            libgl1-mesa-dev
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --component rustfmt,clippy
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: debian12-test-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            debian12-test-
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests
+        run: cargo test --workspace
+
+  build-deb:
+    name: Build & Verify .deb Packages (Debian 12)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      CARGO_TERM_COLOR: always
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+      AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+      CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+      CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+      AR_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
+    steps:
+      - name: Install Debian 12 build and cross-compile toolchains
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            dpkg-dev \
+            binutils \
+            ca-certificates \
+            curl \
+            git \
+            zstd \
+            gcc-aarch64-linux-gnu \
+            gcc-arm-linux-gnueabihf \
+            libc6-dev-arm64-cross \
+            libc6-dev-armhf-cross \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxrandr-dev \
+            libgl1-mesa-dev
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain and cross targets
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          echo "${HOME}/.cargo/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.cargo/bin/rustup" target add \
+            x86_64-unknown-linux-gnu \
+            aarch64-unknown-linux-gnu \
+            armv7-unknown-linux-gnueabihf
+
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: debian12-deb-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            debian12-deb-
+
+      - name: Build netkvm-clientd (amd64, arm64, armhf)
+        run: |
+          cargo build --profile release-pi --target x86_64-unknown-linux-gnu -p netkvm-clientd
+          cargo build --profile release-pi --target aarch64-unknown-linux-gnu -p netkvm-clientd
+          cargo build --profile release-pi --target armv7-unknown-linux-gnueabihf -p netkvm-clientd
+
+      - name: Build netkvm-hostd (amd64, arm64)
+        run: |
+          cargo build --release --target x86_64-unknown-linux-gnu -p netkvm-hostd
+          cargo build --release --target aarch64-unknown-linux-gnu -p netkvm-hostd
+
+      - name: Build netkvm-gui (amd64, arm64)
+        run: |
+          cargo build --release --target x86_64-unknown-linux-gnu -p netkvm-gui
+          cargo build --release --target aarch64-unknown-linux-gnu -p netkvm-gui
+
+      - name: Verify GLIBC <= 2.36 compatibility (Debian 12 Bookworm)
+        run: |
+          ./packaging/debian/check-glibc.sh --max-glibc 2.36 \
+            target/x86_64-unknown-linux-gnu/release-pi/netkvm-clientd \
+            target/aarch64-unknown-linux-gnu/release-pi/netkvm-clientd \
+            target/armv7-unknown-linux-gnueabihf/release-pi/netkvm-clientd \
+            target/x86_64-unknown-linux-gnu/release/netkvm-hostd \
+            target/aarch64-unknown-linux-gnu/release/netkvm-hostd \
+            target/x86_64-unknown-linux-gnu/release/netkvm-gui \
+            target/aarch64-unknown-linux-gnu/release/netkvm-gui
+
+      - name: Resolve package version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" && "${GITHUB_REF_NAME}" == v* ]]; then
+            # Convert SemVer prerelease hyphen (e.g. v0.1.0-rc.1) to Debian tilde (0.1.0~rc.1)
+            raw="${GITHUB_REF_NAME#v}"
+            deb_ver="${raw/-/\~}"
+            echo "version=${deb_ver}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "version=" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Package .deb files and generate SHA256SUMS.txt
+        run: |
+          rm -rf dist
+          mkdir -p dist
+
+          ver_args=()
+          if [[ -n "${{ steps.version.outputs.version }}" ]]; then
+            ver_args=(--version "${{ steps.version.outputs.version }}")
+          fi
+
+          ./packaging/debian/build-deb.sh netkvm-clientd \
+            --arch amd64 \
+            "${ver_args[@]}" \
+            --binary target/x86_64-unknown-linux-gnu/release-pi/netkvm-clientd \
+            --out-dir dist
+          ./packaging/debian/build-deb.sh netkvm-clientd \
+            --arch arm64 \
+            "${ver_args[@]}" \
+            --binary target/aarch64-unknown-linux-gnu/release-pi/netkvm-clientd \
+            --out-dir dist
+          ./packaging/debian/build-deb.sh netkvm-clientd \
+            --arch armhf \
+            "${ver_args[@]}" \
+            --binary target/armv7-unknown-linux-gnueabihf/release-pi/netkvm-clientd \
+            --out-dir dist
+
+          ./packaging/debian/build-deb.sh netkvm-hostd \
+            --arch amd64 \
+            "${ver_args[@]}" \
+            --binary target/x86_64-unknown-linux-gnu/release/netkvm-hostd \
+            --out-dir dist
+          ./packaging/debian/build-deb.sh netkvm-hostd \
+            --arch arm64 \
+            "${ver_args[@]}" \
+            --binary target/aarch64-unknown-linux-gnu/release/netkvm-hostd \
+            --out-dir dist
+
+          ./packaging/debian/build-deb.sh netkvm-gui \
+            --arch amd64 \
+            "${ver_args[@]}" \
+            --binary target/x86_64-unknown-linux-gnu/release/netkvm-gui \
+            --out-dir dist
+          ./packaging/debian/build-deb.sh netkvm-gui \
+            --arch arm64 \
+            "${ver_args[@]}" \
+            --binary target/aarch64-unknown-linux-gnu/release/netkvm-gui \
+            --out-dir dist
+
+          (cd dist && sha256sum *.deb > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Inspect all generated .deb packages
+        run: |
+          for deb in dist/*.deb; do
+            echo "========================================"
+            echo "Package: ${deb}"
+            dpkg-deb --info "${deb}"
+            echo "--- Contents ---"
+            dpkg-deb --contents "${deb}"
+          done
+
+      - name: Verify simultaneous install, runtime links, CLI help, and removal on Debian 12
+        run: |
+          apt-get update
+          apt-get install -y \
+            ./dist/netkvm-clientd_*_amd64.deb \
+            ./dist/netkvm-hostd_*_amd64.deb \
+            ./dist/netkvm-gui_*_amd64.deb
+
+          getent group netkvm
+          getent passwd netkvm
+          test -d /etc/netkvm
+          test -f /usr/lib/systemd/system/netkvm-clientd.service
+          test -f /usr/lib/systemd/system/netkvm-hostd.service
+          test -f /usr/lib/udev/rules.d/99-netkvm-clientd-uinput.rules
+          test -f /usr/lib/udev/rules.d/99-netkvm-hostd-uinput.rules
+          test -f /usr/lib/modules-load.d/netkvm-clientd-uinput.conf
+          test -f /usr/lib/modules-load.d/netkvm-hostd-uinput.conf
+          test -f /usr/share/applications/netkvm-gui.desktop
+
+          /usr/bin/netkvm-clientd --help
+          /usr/bin/netkvm-hostd --help
+          /usr/bin/netkvm-gui --help
+
+          for bin in /usr/bin/netkvm-clientd /usr/bin/netkvm-hostd /usr/bin/netkvm-gui; do
+            echo "=== ldd ${bin} ==="
+            ldd "${bin}"
+            if ldd "${bin}" | grep -q "not found"; then
+              echo "error: missing shared library for ${bin}" >&2
+              exit 1
+            fi
+          done
+
+          apt-get remove -y netkvm-clientd netkvm-hostd netkvm-gui
+          apt-get purge -y netkvm-clientd netkvm-hostd netkvm-gui
+
+      - name: Upload .deb artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: netkvm-deb-packages
+          path: |
+            dist/*.deb
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - test
+      - build-deb
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download .deb artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: netkvm-deb-packages
+          path: dist
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.deb
+            dist/SHA256SUMS.txt

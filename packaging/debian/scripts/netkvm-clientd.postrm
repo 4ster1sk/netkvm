@@ -1,0 +1,25 @@
+#!/bin/sh
+set -e
+
+if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+
+case "${1:-}" in
+    purge)
+        # Only attempt to clean up /etc/netkvm if netkvm-hostd is not installed,
+        # and never delete non-empty user configuration or credentials automatically.
+        hostd_installed=0
+        if dpkg-query -W -f='${Status}' netkvm-hostd 2>/dev/null | grep -q "install ok"; then
+            hostd_installed=1
+        elif [ -f /usr/lib/systemd/system/netkvm-hostd.service ] || [ -f /lib/systemd/system/netkvm-hostd.service ]; then
+            hostd_installed=1
+        fi
+
+        if [ "$hostd_installed" -eq 0 ] && [ -d /etc/netkvm ]; then
+            rmdir /etc/netkvm 2>/dev/null || true
+        fi
+        ;;
+esac
+
+exit 0

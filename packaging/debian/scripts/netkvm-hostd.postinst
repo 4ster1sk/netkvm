@@ -1,0 +1,54 @@
+#!/bin/sh
+set -e
+
+case "${1:-}" in
+    configure)
+        if ! getent group netkvm >/dev/null 2>&1; then
+            groupadd --system netkvm
+        fi
+
+        if ! getent passwd netkvm >/dev/null 2>&1; then
+            nologin_shell=/usr/sbin/nologin
+            [ -x "$nologin_shell" ] || nologin_shell=/bin/false
+            useradd \
+                --system \
+                --gid netkvm \
+                --home-dir /nonexistent \
+                --no-create-home \
+                --shell "$nologin_shell" \
+                netkvm
+        fi
+
+        if getent group input >/dev/null 2>&1; then
+            usermod -aG input netkvm >/dev/null 2>&1 || true
+        fi
+
+        install -d -o netkvm -g netkvm -m 0750 /etc/netkvm
+
+        if command -v udevadm >/dev/null 2>&1; then
+            udevadm control --reload-rules >/dev/null 2>&1 || true
+            udevadm trigger /dev/uinput >/dev/null 2>&1 || true
+            udevadm trigger --subsystem-match=input >/dev/null 2>&1 || true
+        fi
+
+        if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload >/dev/null 2>&1 || true
+            if [ -n "${2:-}" ]; then
+                systemctl try-restart netkvm-hostd.service >/dev/null 2>&1 || true
+            fi
+        fi
+
+        if [ -z "${2:-}" ]; then
+            cat <<'EOF'
+netkvm-hostd has been installed.
+Next steps:
+  1. Add your desktop user to the netkvm group (for netkvm-gui IPC access):
+       sudo usermod -aG netkvm <your-user>
+  2. Enable and start the daemon:
+       sudo systemctl enable --now netkvm-hostd.service
+EOF
+        fi
+        ;;
+esac
+
+exit 0

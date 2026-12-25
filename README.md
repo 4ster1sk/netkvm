@@ -71,7 +71,65 @@ cargo build --release -p netkvm-clientd
 
 ---
 
-## Linux セットアップ（systemd / udev）
+## Linux セットアップ（Debian / Ubuntu `.deb` パッケージ）
+
+Debian 12 (Bookworm) 以降（および Ubuntu 24.04 以降など glibc 2.36 以降の互換環境）向けに、独立インストール可能な 3 種類の `.deb` パッケージを提供しています。3 パッケージすべてを同一マシンへ同時インストールしてもファイル衝突は発生しません。
+
+| パッケージ | 対応アーキテクチャ | 内容 |
+|---|---|---|
+| `netkvm-clientd_<ver>_<arch>.deb` | `amd64`, `arm64`, `armhf` | クライアントデーモン（`/usr/bin/netkvm-clientd`, `/usr/lib/systemd/system/`, udev ルール, `modules-load.d`） |
+| `netkvm-hostd_<ver>_<arch>.deb` | `amd64`, `arm64` | ホストデーモン（`/usr/bin/netkvm-hostd`, `/usr/lib/systemd/system/`, udev ルール, `modules-load.d`） |
+| `netkvm-gui_<ver>_<arch>.deb` | `amd64`, `arm64` | デスクトップ GUI & トレイ（`/usr/bin/netkvm-gui`, `.desktop` エントリ） |
+
+### `.deb` パッケージのインストール
+
+GitHub Releases から対象の `.deb` を取得し、`apt` でインストールします（`netkvm` システムユーザー・グループ、`/etc/netkvm`、udev ルール、systemd ユニットが自動設定されます）:
+
+```bash
+# ホスト（netkvm-hostd + netkvm-gui）
+sudo apt install ./netkvm-hostd_*_amd64.deb ./netkvm-gui_*_amd64.deb
+sudo usermod -aG netkvm "$USER"
+sudo systemctl enable --now netkvm-hostd.service
+
+# クライアント（Linux PC / Raspberry Pi）
+sudo apt install ./netkvm-clientd_*_arm64.deb
+sudo -u netkvm netkvm-clientd pair --config-dir /etc/netkvm
+sudo systemctl enable --now netkvm-clientd.service
+```
+
+### `.deb` パッケージのローカルビルド
+
+`packaging/debian/build-deb.sh` を使用して、ビルド済みバイナリから再現性高く `.deb` を生成できます（出力先デフォルト: `dist/`）:
+
+```bash
+# バイナリをビルド
+cargo build --profile release-pi -p netkvm-clientd
+cargo build --release -p netkvm-hostd -p netkvm-gui
+
+# 個別パッケージの生成
+./packaging/debian/build-deb.sh netkvm-clientd \
+  --arch amd64 \
+  --binary target/release-pi/netkvm-clientd
+./packaging/debian/build-deb.sh netkvm-hostd \
+  --arch amd64 \
+  --binary target/release/netkvm-hostd
+./packaging/debian/build-deb.sh netkvm-gui \
+  --arch amd64 \
+  --binary target/release/netkvm-gui
+
+# 現在のアーキテクチャ向けに一括生成
+./packaging/debian/build-deb.sh all --arch amd64
+
+# Debian 12 (glibc 2.36) 互換性チェック
+./packaging/debian/check-glibc.sh --max-glibc 2.36 \
+  target/release-pi/netkvm-clientd \
+  target/release/netkvm-hostd \
+  target/release/netkvm-gui
+```
+
+---
+
+## Linux セットアップ（手動配置: systemd / udev）
 
 ### 1. 専用ユーザーと udev ルールの配置（ホスト・クライアント共通）
 
