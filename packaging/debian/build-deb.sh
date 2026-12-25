@@ -17,6 +17,7 @@ VERSION=""
 TARGET_DIR="${WORKSPACE_ROOT}/target"
 
 GUI_RUNTIME_DEPS=(
+    "fontconfig"
     "libegl1"
     "libfontconfig1"
     "libfreetype6"
@@ -466,7 +467,7 @@ build_one() {
                 "${stage_dir}/usr/share/applications/netkvm-gui.desktop"
 
             depends="$(compute_gui_depends "$bin_path")"
-            recommends="netkvm-hostd, libvulkan1"
+            recommends="netkvm-hostd, libvulkan1, fonts-noto-cjk | fonts-ipafont-gothic"
 
             description="netkvm desktop GUI and system tray controller
  Desktop graphical interface and system tray icon for controlling

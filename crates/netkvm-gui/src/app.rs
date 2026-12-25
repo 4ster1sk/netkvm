@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 
 use iced::futures::SinkExt;
 use iced::widget::{
-    button, checkbox, column, container, horizontal_rule, horizontal_space, row, scrollable,
-    slider, text, text_input,
+    button, column, container, horizontal_rule, horizontal_space, row, scrollable, slider,
+    text_input,
 };
 use iced::{window, Alignment, Border, Color, Element, Length, Size, Subscription, Task, Theme};
 use tokio::sync::mpsc;
@@ -16,6 +16,8 @@ use tokio::sync::mpsc;
 use netkvm_ipc::{
     ClientStatus, InputDeviceInfo, IpcRequest, IpcResponse, PairingResult, StateSnapshot, TargetId,
 };
+
+use crate::font::{ui_checkbox as checkbox, ui_text as text};
 
 use crate::hotkey_ui::{
     format_hotkey, view_hotkey_editor, HotkeyDraft, RemapFlags, EMERGENCY_ESCAPE_LABEL,

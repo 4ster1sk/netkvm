@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use clap::Parser;
 
 use netkvm_gui::app::{App, AppConfig};
+use netkvm_gui::font::detect_japanese_font;
 use netkvm_gui::ipc_client::DEFAULT_SOCKET_PATH;
 
 #[derive(Debug, Parser)]
@@ -35,6 +36,7 @@ fn main() -> iced::Result {
     };
 
     iced::daemon(App::title, App::update, App::view)
+        .default_font(detect_japanese_font())
         .subscription(App::subscription)
         .theme(App::theme)
         .run_with(move || App::new(config))

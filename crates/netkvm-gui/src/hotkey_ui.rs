@@ -1,7 +1,10 @@
 //! Hotkey chord builder and modifier remap UI helpers.
 
-use iced::widget::{button, column, pick_list, row, text};
+use iced::widget::text::Shaping;
+use iced::widget::{button, column, pick_list, row};
 use iced::{Alignment, Element};
+
+use crate::font::ui_text as text;
 
 use netkvm_ipc::{hid_name, HotkeyBinding, ModifierMapping, ModifierRemap};
 use netkvm_proto::keymap::{
@@ -333,6 +336,7 @@ where
         on_select_trigger(opt.hid)
     })
     .placeholder("トリガーキー")
+    .text_shaping(Shaping::Advanced)
     .text_size(13);
 
     let preview = text(format!("現在: {}", draft.display_label())).size(13);
