@@ -1,0 +1,6 @@
+# netkvm udev rules.
+# Allow members of the `netkvm` group (non-root service user) to create and
+# write virtual uinput devices without needing root privileges.
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="netkvm", MODE="0660", OPTIONS+="static_node=uinput"
+# Allow the host daemon (SupplementaryGroups=input) to capture physical input.
+SUBSYSTEM=="input", KERNEL=="event*", GROUP="input", MODE="0660"

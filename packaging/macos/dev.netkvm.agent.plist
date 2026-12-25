@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.netkvm.agent</string>
+
+    <key>LimitLoadToSessionType</key>
+    <array>
+        <string>Aqua</string>
+        <string>LoginWindow</string>
+    </array>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/netkvm-clientd</string>
+        <string>macos-agent</string>
+        <string>--socket</string>
+        <string>/var/run/netkvm/agent.sock</string>
+    </array>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/tmp/netkvm-agent.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/netkvm-agent.err.log</string>
+</dict>
+</plist>

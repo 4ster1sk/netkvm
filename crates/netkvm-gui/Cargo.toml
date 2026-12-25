@@ -1,0 +1,25 @@
+[package]
+name = "netkvm-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+clap = { version = "4", features = ["derive", "env"] }
+iced = { version = "0.13", features = ["tokio"] }
+ksni = { version = "0.3", features = ["tokio"] }
+netkvm-ipc = { path = "../netkvm-ipc" }
+netkvm-proto = { path = "../netkvm-proto" }
+tokio = { version = "1", features = [
+    "io-util",
+    "macros",
+    "net",
+    "rt-multi-thread",
+    "sync",
+    "time",
+] }
+
+[dev-dependencies]
+netkvm-hostd = { path = "../netkvm-hostd" }
+tempfile = "3"

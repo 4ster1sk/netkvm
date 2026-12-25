@@ -1,0 +1,16 @@
+/target/
+**/*.rs.bk
+Cargo.lock.bak
+
+# Local runtime state / credentials
+*.pem
+*.key
+*.der
+truststore.toml
+.truststore.toml.tmp*
+
+# Editor / OS files
+.DS_Store
+.idea/
+.vscode/
+*.swp

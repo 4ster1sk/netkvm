@@ -1,0 +1,33 @@
+[Unit]
+Description=netkvm Host Input Capture & Routing Daemon
+After=network-online.target local-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=netkvm
+Group=netkvm
+SupplementaryGroups=input
+DeviceAllow=/dev/uinput rw
+DeviceAllow=/dev/input/event* rw
+ExecStart=/usr/local/bin/netkvm-hostd --config-dir /etc/netkvm
+Restart=on-failure
+RestartSec=2
+LimitNOFILE=4096
+MemoryMax=64M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=true
+LockPersonality=true
+ReadWritePaths=/etc/netkvm /run/netkvm
+RuntimeDirectory=netkvm
+RuntimeDirectoryMode=0750
+
+[Install]
+WantedBy=multi-user.target

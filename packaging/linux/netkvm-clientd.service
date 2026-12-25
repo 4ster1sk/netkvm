@@ -1,0 +1,31 @@
+[Unit]
+Description=netkvm Client Virtual Input Daemon (CLI/CUI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=netkvm
+Group=netkvm
+DeviceAllow=/dev/uinput rw
+ExecStart=/usr/local/bin/netkvm-clientd run --config-dir /etc/netkvm --bind 0.0.0.0:24800
+Restart=always
+RestartSec=2
+MemoryMax=32M
+LimitNOFILE=1024
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictRealtime=true
+LockPersonality=true
+ReadWritePaths=/etc/netkvm
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

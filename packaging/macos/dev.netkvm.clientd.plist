@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>dev.netkvm.clientd</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/netkvm-clientd</string>
+        <string>run</string>
+        <string>--config-dir</string>
+        <string>/Library/Application Support/netkvm</string>
+        <string>--bind</string>
+        <string>0.0.0.0:24800</string>
+        <string>--backend</string>
+        <string>cg-event</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>NETKVM_MACOS_AGENT_SOCKET</key>
+        <string>/var/run/netkvm/agent.sock</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>/var/log/netkvm-clientd.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/var/log/netkvm-clientd.err.log</string>
+</dict>
+</plist>

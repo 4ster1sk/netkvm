@@ -1,0 +1,29 @@
+[workspace]
+members = [
+    "crates/netkvm-proto",
+    "crates/netkvm-crypto",
+    "crates/netkvm-ipc",
+    "crates/netkvm-hostd",
+    "crates/netkvm-clientd",
+    "crates/netkvm-gui",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/example/netkvm"
+
+[workspace.dependencies]
+thiserror = "2"
+tokio = { version = "1", features = ["io-util"] }
+
+# Small footprint release profile for Raspberry Pi (512MB RAM / ARMv7 / ARM64).
+[profile.release-pi]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
