@@ -1190,46 +1190,53 @@ impl App {
             client.name.as_str()
         };
 
-        let header_row = row![
-            column![
-                row![
-                    text(title_name).size(16),
-                    text(format!(" [{}]", client.platform))
-                        .size(12)
-                        .color(Color::from_rgb(0.72, 0.78, 0.86)),
-                    if is_active {
-                        text(" ★アクティブ")
-                            .size(13)
-                            .color(Color::from_rgb(0.4, 0.78, 1.0))
-                    } else {
-                        text("").size(13)
-                    },
-                ]
-                .align_y(Alignment::Center),
-                row![
-                    text(status_text).size(12).color(status_color),
-                    text(format!("| アドレス: {}", client.addr))
-                        .size(12)
-                        .color(Color::from_rgb(0.7, 0.74, 0.8)),
-                    text(format!(
-                        "| 指紋: {}",
-                        short_fingerprint(&client.fingerprint)
-                    ))
+        let mut info_col = column![
+            row![
+                text(title_name).size(16),
+                text(format!(" [{}]", client.platform))
+                    .size(12)
+                    .color(Color::from_rgb(0.72, 0.78, 0.86)),
+                if is_active {
+                    text(" ★アクティブ")
+                        .size(13)
+                        .color(Color::from_rgb(0.4, 0.78, 1.0))
+                } else {
+                    text("").size(13)
+                },
+            ]
+            .align_y(Alignment::Center),
+            row![
+                text(status_text).size(12).color(status_color),
+                text(format!("| アドレス: {}", client.addr))
                     .size(12)
                     .color(Color::from_rgb(0.7, 0.74, 0.8)),
-                ]
-                .spacing(8),
-                text(format!("ショートカット: {hotkey_label}"))
-                    .size(12)
-                    .color(Color::from_rgb(0.75, 0.8, 0.86)),
+                text(format!(
+                    "| 指紋: {}",
+                    short_fingerprint(&client.fingerprint)
+                ))
+                .size(12)
+                .color(Color::from_rgb(0.7, 0.74, 0.8)),
             ]
-            .spacing(4),
-            horizontal_space(),
-            settings_btn,
-            switch_btn,
+            .spacing(8),
+            text(format!("ショートカット: {hotkey_label}"))
+                .size(12)
+                .color(Color::from_rgb(0.75, 0.8, 0.86)),
         ]
-        .spacing(8)
-        .align_y(Alignment::Center);
+        .spacing(4);
+
+        if !client.connected {
+            if let Some(err) = client.last_error.as_deref().filter(|s| !s.is_empty()) {
+                info_col = info_col.push(
+                    text(format!("接続エラー: {err}"))
+                        .size(12)
+                        .color(Color::from_rgb(1.0, 0.6, 0.55)),
+                );
+            }
+        }
+
+        let header_row = row![info_col, horizontal_space(), settings_btn, switch_btn,]
+            .spacing(8)
+            .align_y(Alignment::Center);
 
         let mut card_col = column![header_row].spacing(10);
 
@@ -1595,6 +1602,7 @@ mod tests {
                 fingerprint: "0123456789abcdef".repeat(4),
                 connected: true,
                 rtt_ms: 4,
+                last_error: None,
                 hotkey: Some(HotkeyBinding::new(vec![HID_RIGHT_CTRL], 0x3B)),
                 mouse_sensitivity: 1.2,
                 mouse_coalesce_ms: 3,

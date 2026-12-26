@@ -16,7 +16,9 @@ use netkvm_clientd::config::{
     DEFAULT_BIND, DEFAULT_PAIR_BIND,
 };
 use netkvm_clientd::injector::{create_injector, InjectorBackend};
-use netkvm_clientd::server::{default_client_name, run_pairing_server, run_server, ServerConfig};
+use netkvm_clientd::server::{
+    default_client_name, run_pairing_server, run_server_with_reload, ServerConfig,
+};
 use netkvm_clientd::ClientdError;
 
 #[derive(Debug, Parser)]
@@ -192,10 +194,11 @@ async fn async_main(cli: Cli) -> Result<(), ClientdError> {
                 },
             };
 
-            run_server(
+            run_server_with_reload(
                 bind,
                 identity,
                 trust_store,
+                trust_path,
                 injector,
                 server_config,
                 shutdown_signal(),

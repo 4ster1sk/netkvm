@@ -11,9 +11,9 @@
 
 use std::future::Future;
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use netkvm_crypto::identity::{CertFingerprint, Identity};
 use netkvm_crypto::pairing::{generate_pin, pair_server};
@@ -97,6 +97,67 @@ struct AuthenticatedPeer {
     stream: TlsStream<TcpStream>,
 }
 
+type FileStamp = Option<(Option<SystemTime>, u64)>;
+
+fn file_stamp(path: &Path) -> FileStamp {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok(), meta.len()))
+}
+
+struct AcceptorReloader {
+    identity: Identity,
+    trust_store_path: Option<PathBuf>,
+    last_stamp: FileStamp,
+    acceptor: TlsAcceptor,
+}
+
+impl AcceptorReloader {
+    fn new(
+        identity: Identity,
+        trust_store: &TrustStore,
+        trust_store_path: Option<PathBuf>,
+    ) -> Result<Self, ClientdError> {
+        let tls_cfg = build_server_config(&identity, trust_store)?;
+        let last_stamp = trust_store_path.as_deref().and_then(file_stamp);
+        Ok(Self {
+            identity,
+            trust_store_path,
+            last_stamp,
+            acceptor: TlsAcceptor::from(Arc::new(tls_cfg)),
+        })
+    }
+
+    /// Return a `TlsAcceptor`, transparently reloading `truststore.toml` when
+    /// its modification time or length has changed (e.g. after `pair`/`revoke`).
+    fn current(&mut self) -> TlsAcceptor {
+        let Some(path) = self.trust_store_path.as_deref() else {
+            return self.acceptor.clone();
+        };
+        let stamp = file_stamp(path);
+        if stamp != self.last_stamp {
+            match TrustStore::load(path).and_then(|store| {
+                build_server_config(&self.identity, &store).map(|c| (c, store.len()))
+            }) {
+                Ok((tls_cfg, count)) => {
+                    eprintln!(
+                        "netkvm-clientd: reloaded trust store from {} ({count} trusted host(s))",
+                        path.display()
+                    );
+                    self.acceptor = TlsAcceptor::from(Arc::new(tls_cfg));
+                    self.last_stamp = stamp;
+                }
+                Err(err) => {
+                    eprintln!(
+                        "netkvm-clientd: failed to reload trust store {}: {err}",
+                        path.display()
+                    );
+                }
+            }
+        }
+        self.acceptor.clone()
+    }
+}
+
 /// Bind `bind_addr` and serve authenticated mTLS host connections until
 /// `shutdown` completes.
 pub async fn run_server<I, F>(
@@ -115,6 +176,34 @@ where
     serve_listener(listener, identity, trust_store, injector, config, shutdown).await
 }
 
+/// Bind `bind_addr` and serve authenticated mTLS host connections, automatically
+/// reloading `trust_store_path` whenever it changes on disk.
+pub async fn run_server_with_reload<I, F>(
+    bind_addr: SocketAddr,
+    identity: Identity,
+    trust_store: TrustStore,
+    trust_store_path: PathBuf,
+    injector: I,
+    config: ServerConfig,
+    shutdown: F,
+) -> Result<(), ClientdError>
+where
+    I: InputInjector,
+    F: Future<Output = ()>,
+{
+    let listener = TcpListener::bind(bind_addr).await?;
+    serve_listener_with_reload(
+        listener,
+        identity,
+        trust_store,
+        Some(trust_store_path),
+        injector,
+        config,
+        shutdown,
+    )
+    .await
+}
+
 /// Serve authenticated mTLS host connections on a pre-bound [`TcpListener`]
 /// until `shutdown` completes.
 pub async fn serve_listener<I, F>(
@@ -129,8 +218,34 @@ where
     I: InputInjector,
     F: Future<Output = ()>,
 {
-    let tls_cfg = build_server_config(&identity, &trust_store)?;
-    let acceptor = TlsAcceptor::from(Arc::new(tls_cfg));
+    serve_listener_with_reload(
+        listener,
+        identity,
+        trust_store,
+        None,
+        injector,
+        config,
+        shutdown,
+    )
+    .await
+}
+
+/// Serve authenticated mTLS host connections on a pre-bound [`TcpListener`],
+/// optionally watching `trust_store_path` for on-disk updates (`pair`/`revoke`).
+pub async fn serve_listener_with_reload<I, F>(
+    listener: TcpListener,
+    identity: Identity,
+    trust_store: TrustStore,
+    trust_store_path: Option<PathBuf>,
+    injector: I,
+    config: ServerConfig,
+    shutdown: F,
+) -> Result<(), ClientdError>
+where
+    I: InputInjector,
+    F: Future<Output = ()>,
+{
+    let mut reloader = AcceptorReloader::new(identity, &trust_store, trust_store_path)?;
     let mut state = ClientState::with_options(injector, config.remap, config.heartbeat_timeout);
 
     // Channel delivering newly authenticated mTLS peers so that unauthenticated
@@ -159,7 +274,7 @@ where
                     if let Ok((tcp, _addr)) = accept_res {
                         let _ = tcp.set_nodelay(true);
                         spawn_tls_handshake(
-                            acceptor.clone(),
+                            reloader.current(),
                             tcp,
                             auth_tx.clone(),
                             Arc::clone(&handshake_sem),
@@ -229,7 +344,7 @@ where
                     if let Ok((tcp, _addr)) = accept_res {
                         let _ = tcp.set_nodelay(true);
                         spawn_tls_handshake(
-                            acceptor.clone(),
+                            reloader.current(),
                             tcp,
                             auth_tx.clone(),
                             Arc::clone(&handshake_sem),

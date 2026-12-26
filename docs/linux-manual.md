@@ -50,7 +50,7 @@ sudo modprobe uinput || true
 # udev ルールを配置して /dev/uinput および /dev/input/event* へのアクセスを許可
 sudo install -m 0644 packaging/linux/99-netkvm-uinput.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
-sudo udevadm trigger /dev/uinput
+sudo udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput
 sudo udevadm trigger --subsystem-match=input
 
 # 設定・証明書ディレクトリ作成

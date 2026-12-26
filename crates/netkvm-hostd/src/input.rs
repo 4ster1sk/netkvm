@@ -1006,21 +1006,23 @@ fn input_thread(
     wake_rx: Option<RawFd>,
 ) {
     let mut captured = options.captured_devices;
-    let no_grab = options.no_grab;
     let mut open_devices: Vec<OpenDevice> = Vec::new();
-    let mut local: Option<LocalPassthrough> = if no_grab {
+    let mut local: Option<LocalPassthrough> = if options.no_grab {
         None
     } else {
         match LocalPassthrough::create() {
             Ok(device) => Some(device),
             Err(e) => {
                 eprintln!(
-                    "netkvm-hostd: /dev/uinput unavailable ({e}); local passthrough disabled"
+                    "netkvm-hostd: /dev/uinput unavailable ({e}); disabling EVIOCGRAB to prevent host lockout"
                 );
                 None
             }
         }
     };
+    // Never grab physical keyboards/mice if local uinput passthrough is unavailable,
+    // otherwise the user would lose all input on the host PC.
+    let effective_no_grab = options.no_grab || local.is_none();
     let mut inotify_fd = setup_inotify(&options.input_dir);
     let mut need_rescan = true;
     let mut running = true;
@@ -1056,7 +1058,7 @@ fn input_thread(
         if need_rescan {
             open_devices.clear();
             let (captured_devs, available_devs) =
-                scan_devices(&options.input_dir, &captured, no_grab);
+                scan_devices(&options.input_dir, &captured, effective_no_grab);
             open_devices = captured_devs;
             *devices_shared.lock().unwrap_or_else(|e| e.into_inner()) = available_devs;
             if inotify_fd.is_none() {

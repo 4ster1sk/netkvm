@@ -54,6 +54,10 @@ pub enum NetworkEvent {
         client_id: String,
         reason: String,
     },
+    ConnectFailed {
+        client_id: String,
+        reason: String,
+    },
     Rtt {
         client_id: String,
         rtt_ms: u32,
@@ -277,7 +281,12 @@ async fn run_client_task(
                 }
             }
             Err(e) => {
-                eprintln!("netkvm-hostd: client {client_id} connect failed: {e}");
+                let reason = e.to_string();
+                eprintln!("netkvm-hostd: client {client_id} connect failed: {reason}");
+                let _ = events_tx.send(NetworkEvent::ConnectFailed {
+                    client_id: client_id.clone(),
+                    reason,
+                });
             }
         }
 

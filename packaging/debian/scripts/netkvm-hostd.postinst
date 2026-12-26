@@ -24,11 +24,21 @@ case "${1:-}" in
         fi
 
         install -d -o netkvm -g netkvm -m 0750 /etc/netkvm
+        chown -R netkvm:netkvm /etc/netkvm
+
+        if command -v modprobe >/dev/null 2>&1; then
+            modprobe uinput >/dev/null 2>&1 || true
+        fi
 
         if command -v udevadm >/dev/null 2>&1; then
             udevadm control --reload-rules >/dev/null 2>&1 || true
-            udevadm trigger /dev/uinput >/dev/null 2>&1 || true
+            udevadm trigger --action=change --subsystem-match=misc --sysname-match=uinput >/dev/null 2>&1 || true
             udevadm trigger --subsystem-match=input >/dev/null 2>&1 || true
+        fi
+
+        if [ -c /dev/uinput ]; then
+            chgrp netkvm /dev/uinput >/dev/null 2>&1 || true
+            chmod 0660 /dev/uinput >/dev/null 2>&1 || true
         fi
 
         if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then

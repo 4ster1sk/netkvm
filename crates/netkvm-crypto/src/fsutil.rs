@@ -53,8 +53,25 @@ fn temp_path_for(path: &Path) -> PathBuf {
 
 #[cfg(unix)]
 pub(crate) fn set_private_permissions(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+    use std::os::unix::fs::{chown, MetadataExt, PermissionsExt};
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+
+    // If invoked as root (e.g. `sudo netkvm-clientd pair --config-dir /etc/netkvm`)
+    // inside a service-owned directory (such as `netkvm:netkvm`), inherit the
+    // directory's owner/group so the non-root systemd service can read the file.
+    if let Some(parent) = path.parent() {
+        let dir = if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        };
+        if let Ok(meta) = fs::metadata(dir) {
+            if meta.uid() != 0 {
+                let _ = chown(path, Some(meta.uid()), Some(meta.gid()));
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(not(unix))]

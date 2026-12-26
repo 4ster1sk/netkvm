@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use netkvm_clientd::injector::{MockEvent, MockInjector};
 use netkvm_clientd::server::{
-    current_platform, run_pairing_listener, serve_listener, ServerConfig,
+    current_platform, run_pairing_listener, serve_listener, serve_listener_with_reload,
+    ServerConfig,
 };
 use netkvm_crypto::identity::Identity;
 use netkvm_crypto::pairing::pair_client;
@@ -313,6 +314,78 @@ async fn e2e_heartbeat_timeout_triggers_dead_mans_switch() {
             MockEvent::ReleaseAll,
         ]
     );
+
+    drop(host_tls);
+    let _ = shutdown_tx.send(());
+    server_task.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn e2e_reloads_trust_store_without_restarting_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let trust_path = dir.path().join("truststore.toml");
+
+    let host_identity = Identity::generate("late-paired-host").unwrap();
+    let client_identity = Identity::generate("running-client").unwrap();
+
+    // Host already trusts client, but client starts with an EMPTY trust store
+    // (the common case when `netkvm-clientd.service` is started before `pair`).
+    let mut host_trust = TrustStore::new();
+    host_trust.add(client_identity.fingerprint(), "running-client");
+    let initial_client_trust = TrustStore::new();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server_addr = listener.local_addr().unwrap();
+    let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
+
+    let trust_path_for_server = trust_path.clone();
+    let client_identity_for_server = client_identity.clone();
+    let server_task = tokio::spawn(async move {
+        serve_listener_with_reload(
+            listener,
+            client_identity_for_server,
+            initial_client_trust,
+            Some(trust_path_for_server),
+            MockInjector::new(),
+            ServerConfig::default(),
+            async move {
+                let _ = shutdown_rx.await;
+            },
+        )
+        .await
+    });
+
+    let host_tls_cfg = build_client_config(&host_identity, &host_trust).unwrap();
+    let host_connector = TlsConnector::from(Arc::new(host_tls_cfg));
+
+    // Step 1: Before pairing, the running client rejects the host.
+    let tcp1 = TcpStream::connect(server_addr).await.unwrap();
+    let first_attempt = match host_connector.connect(server_name(), tcp1).await {
+        Err(_) => true,
+        Ok(mut stream) => read_packet(&mut stream).await.is_err(),
+    };
+    assert!(
+        first_attempt,
+        "untrusted host must be rejected before trust store update"
+    );
+
+    // Step 2: Simulate `netkvm-clientd pair` writing the new host to disk
+    // while `netkvm-clientd run` is still running.
+    let mut updated_trust = TrustStore::new();
+    updated_trust.add(host_identity.fingerprint(), "late-paired-host");
+    updated_trust.save(&trust_path).unwrap();
+
+    // Step 3: Reconnect WITHOUT restarting the server; mTLS must now succeed.
+    let tcp2 = TcpStream::connect(server_addr).await.unwrap();
+    let mut host_tls = host_connector
+        .connect(server_name(), tcp2)
+        .await
+        .expect("server should reload truststore.toml on incoming connection");
+    let hello = read_packet(&mut host_tls)
+        .await
+        .unwrap()
+        .expect("expected ClientHello after reload");
+    assert!(matches!(hello, EventPacket::ClientHello { .. }));
 
     drop(host_tls);
     let _ = shutdown_tx.send(());

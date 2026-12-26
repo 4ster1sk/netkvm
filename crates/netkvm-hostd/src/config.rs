@@ -79,7 +79,12 @@ impl ClientConfig {
     }
 
     /// Convert to the IPC status representation.
-    pub fn to_status(&self, connected: bool, rtt_ms: u32) -> ClientStatus {
+    pub fn to_status(
+        &self,
+        connected: bool,
+        rtt_ms: u32,
+        last_error: Option<String>,
+    ) -> ClientStatus {
         ClientStatus {
             id: self.id.clone(),
             name: self.name.clone(),
@@ -88,6 +93,7 @@ impl ClientConfig {
             fingerprint: self.fingerprint.clone(),
             connected,
             rtt_ms,
+            last_error,
             hotkey: self.hotkey.clone(),
             mouse_sensitivity: self.mouse_sensitivity,
             mouse_coalesce_ms: self.mouse_coalesce_ms,

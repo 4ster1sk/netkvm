@@ -53,6 +53,7 @@ struct Daemon {
     network: NetworkManager,
     input: InputService,
     event_tx: broadcast::Sender<IpcEvent>,
+    last_errors: std::collections::HashMap<String, String>,
 }
 
 impl Daemon {
@@ -71,7 +72,13 @@ impl Daemon {
             .config
             .clients
             .iter()
-            .map(|c| c.to_status(self.network.is_connected(&c.id), self.network.rtt_ms(&c.id)))
+            .map(|c| {
+                c.to_status(
+                    self.network.is_connected(&c.id),
+                    self.network.rtt_ms(&c.id),
+                    self.last_errors.get(&c.id).cloned(),
+                )
+            })
             .collect();
         StateSnapshot {
             active_target: self.engine.active_target().clone(),
@@ -207,10 +214,12 @@ impl Daemon {
         match event {
             NetworkEvent::Connected { client_id } => {
                 eprintln!("netkvm-hostd: client {client_id} connected");
+                self.last_errors.remove(&client_id);
                 self.broadcast_state();
             }
             NetworkEvent::Disconnected { client_id, reason } => {
                 eprintln!("netkvm-hostd: client {client_id} disconnected: {reason}");
+                self.last_errors.insert(client_id.clone(), reason);
                 if self.engine.active_target() == &TargetId::Client(client_id.clone()) {
                     self.coalescer.clear();
                     if let Some(sw) = self.engine.force_switch(TargetId::Local) {
@@ -218,6 +227,13 @@ impl Daemon {
                     }
                 }
                 self.broadcast_state();
+            }
+            NetworkEvent::ConnectFailed { client_id, reason } => {
+                let changed = self.last_errors.get(&client_id) != Some(&reason);
+                if changed {
+                    self.last_errors.insert(client_id, reason);
+                    self.broadcast_state();
+                }
             }
             NetworkEvent::Rtt { .. } => {
                 self.broadcast_state();
@@ -313,6 +329,7 @@ impl Daemon {
                 };
                 self.config.remove_client(&client_id);
                 self.network.remove_client(&client_id);
+                self.last_errors.remove(&client_id);
                 if let Ok(fingerprint) = removed.fingerprint.parse::<CertFingerprint>() {
                     if let Ok(mut store) = TrustStore::load(&self.trust_store_path) {
                         if store.remove(&fingerprint) {
@@ -487,6 +504,7 @@ async fn run(args: Args) -> Result<(), HostdError> {
         network,
         input,
         event_tx,
+        last_errors: std::collections::HashMap::new(),
     };
 
     let mut ticker = tokio::time::interval(Duration::from_millis(1));

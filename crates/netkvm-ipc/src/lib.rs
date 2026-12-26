@@ -192,6 +192,8 @@ pub struct ClientStatus {
     pub fingerprint: String,
     pub connected: bool,
     pub rtt_ms: u32,
+    #[serde(default)]
+    pub last_error: Option<String>,
     pub hotkey: Option<HotkeyBinding>,
     pub mouse_sensitivity: f32,
     pub mouse_coalesce_ms: u8,
@@ -450,6 +452,7 @@ mod tests {
                 fingerprint: "ab".repeat(32),
                 connected: true,
                 rtt_ms: 12,
+                last_error: None,
                 hotkey: Some(HotkeyBinding::new(vec![HID_RIGHT_CTRL], 0x3B)),
                 mouse_sensitivity: 1.5,
                 mouse_coalesce_ms: 2,
